@@ -6,19 +6,19 @@ import React, {
   useState,
   type ReactNode,
 } from 'react';
-import * as AuthSession from 'expo-auth-session';
 import * as SecureStore from 'expo-secure-store';
-import * as WebBrowser from 'expo-web-browser';
-
-WebBrowser.maybeCompleteAuthSession();
 
 const AUTH_TOKEN_KEY = 'auth_session_token';
-const ISSUER_URL =
-  process.env.EXPO_PUBLIC_ISSUER_URL ?? 'https://replit.com/oidc';
+
+export const API_BASE = process.env.EXPO_PUBLIC_DOMAIN
+  ? `https://${process.env.EXPO_PUBLIC_DOMAIN}`
+  : '';
 
 export interface AuthUser {
   id: string;
   email: string | null;
+  displayName: string | null;
+  avatarEmoji: string | null;
   firstName: string | null;
   lastName: string | null;
   profileImageUrl: string | null;
@@ -28,8 +28,10 @@ interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: () => Promise<void>;
+  signup: (email: string, password: string, displayName: string) => Promise<{ error?: string }>;
+  signin: (email: string, password: string) => Promise<{ error?: string }>;
   logout: () => Promise<void>;
+  updateProfile: (updates: { displayName?: string; avatarEmoji?: string }) => Promise<{ error?: string }>;
   getToken: () => Promise<string | null>;
 }
 
@@ -37,38 +39,16 @@ const AuthContext = createContext<AuthContextValue>({
   user: null,
   isLoading: true,
   isAuthenticated: false,
-  login: async () => {},
+  signup: async () => ({}),
+  signin: async () => ({}),
   logout: async () => {},
+  updateProfile: async () => ({}),
   getToken: async () => null,
 });
-
-export function getApiBaseUrl(): string {
-  if (process.env.EXPO_PUBLIC_DOMAIN) {
-    return `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
-  }
-  return '';
-}
-
-function getClientId(): string {
-  return process.env.EXPO_PUBLIC_REPL_ID || '';
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-
-  const discovery = AuthSession.useAutoDiscovery(ISSUER_URL);
-  const redirectUri = AuthSession.makeRedirectUri();
-
-  const [request, response, promptAsync] = AuthSession.useAuthRequest(
-    {
-      clientId: getClientId(),
-      scopes: ['openid', 'email', 'profile', 'offline_access'],
-      redirectUri,
-      prompt: AuthSession.Prompt.Login,
-    },
-    discovery,
-  );
 
   const getToken = useCallback(async (): Promise<string | null> => {
     try {
@@ -78,122 +58,110 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const fetchUser = useCallback(async () => {
+  const fetchMe = useCallback(async (token: string): Promise<AuthUser | null> => {
     try {
-      const token = await SecureStore.getItemAsync(AUTH_TOKEN_KEY);
-      if (!token) {
-        setUser(null);
-        setIsLoading(false);
-        return;
-      }
-
-      const apiBase = getApiBaseUrl();
-      const res = await fetch(`${apiBase}/api/auth/user`, {
+      const res = await fetch(`${API_BASE}/api/auth/me`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (!res.ok) return null;
       const data = await res.json();
-
-      if (data.user) {
-        setUser(data.user);
-      } else {
-        await SecureStore.deleteItemAsync(AUTH_TOKEN_KEY);
-        setUser(null);
-      }
+      return data.user ?? null;
     } catch {
-      setUser(null);
-    } finally {
-      setIsLoading(false);
+      return null;
     }
   }, []);
 
   useEffect(() => {
-    fetchUser();
-  }, [fetchUser]);
-
-  useEffect(() => {
-    if (response?.type !== 'success' || !request?.codeVerifier) return;
-
-    const { code, state } = response.params;
-
     (async () => {
-      try {
-        const apiBase = getApiBaseUrl();
-        if (!apiBase) {
-          console.error('API base URL is not configured.');
-          return;
-        }
-
-        const exchangeRes = await fetch(
-          `${apiBase}/api/mobile-auth/token-exchange`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              code,
-              code_verifier: request.codeVerifier,
-              redirect_uri: redirectUri,
-              state,
-              nonce: request.nonce,
-            }),
-          },
-        );
-
-        if (!exchangeRes.ok) {
-          console.error('Token exchange failed:', exchangeRes.status);
-          setIsLoading(false);
-          return;
-        }
-
-        const data = await exchangeRes.json();
-        if (data.token) {
-          await SecureStore.setItemAsync(AUTH_TOKEN_KEY, data.token);
-          setIsLoading(true);
-          await fetchUser();
-        }
-      } catch (err) {
-        console.error('Token exchange error:', err);
-        setIsLoading(false);
+      const token = await getToken();
+      if (token) {
+        const me = await fetchMe(token);
+        setUser(me);
       }
+      setIsLoading(false);
     })();
-  }, [response, request, redirectUri, fetchUser]);
+  }, [getToken, fetchMe]);
 
-  const login = useCallback(async () => {
+  const signup = useCallback(async (
+    email: string,
+    password: string,
+    displayName: string,
+  ): Promise<{ error?: string }> => {
     try {
-      await promptAsync();
-    } catch (err) {
-      console.error('Login error:', err);
+      const res = await fetch(`${API_BASE}/api/auth/signup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, displayName }),
+      });
+      const data = await res.json();
+      if (!res.ok) return { error: data.error ?? 'Sign up failed' };
+      await SecureStore.setItemAsync(AUTH_TOKEN_KEY, data.token);
+      setUser(data.user);
+      return {};
+    } catch {
+      return { error: 'Network error — please try again' };
     }
-  }, [promptAsync]);
+  }, []);
+
+  const signin = useCallback(async (
+    email: string,
+    password: string,
+  ): Promise<{ error?: string }> => {
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/signin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) return { error: data.error ?? 'Sign in failed' };
+      await SecureStore.setItemAsync(AUTH_TOKEN_KEY, data.token);
+      setUser(data.user);
+      return {};
+    } catch {
+      return { error: 'Network error — please try again' };
+    }
+  }, []);
 
   const logout = useCallback(async () => {
-    try {
-      const token = await SecureStore.getItemAsync(AUTH_TOKEN_KEY);
-      if (token) {
-        const apiBase = getApiBaseUrl();
-        await fetch(`${apiBase}/api/mobile-auth/logout`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-      }
-    } catch {
-      // ignore
-    } finally {
-      await SecureStore.deleteItemAsync(AUTH_TOKEN_KEY);
-      setUser(null);
-    }
+    await SecureStore.deleteItemAsync(AUTH_TOKEN_KEY);
+    setUser(null);
   }, []);
 
+  const updateProfile = useCallback(async (
+    updates: { displayName?: string; avatarEmoji?: string },
+  ): Promise<{ error?: string }> => {
+    try {
+      const token = await getToken();
+      if (!token) return { error: 'Not authenticated' };
+      const res = await fetch(`${API_BASE}/api/auth/profile`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(updates),
+      });
+      const data = await res.json();
+      if (!res.ok) return { error: data.error ?? 'Update failed' };
+      setUser(data.user);
+      return {};
+    } catch {
+      return { error: 'Network error — please try again' };
+    }
+  }, [getToken]);
+
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        isLoading,
-        isAuthenticated: !!user,
-        login,
-        logout,
-        getToken,
-      }}
-    >
+    <AuthContext.Provider value={{
+      user,
+      isLoading,
+      isAuthenticated: !!user,
+      signup,
+      signin,
+      logout,
+      updateProfile,
+      getToken,
+    }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,19 +1,15 @@
 import type { AuthUser } from '@workspace/api-zod';
 import { type NextFunction, type Request, type Response } from 'express';
-import * as oidc from 'openid-client';
-
-import {
-  clearSession,
-  getOidcConfig,
-  getSession,
-  getSessionId,
-  updateSession,
-  type SessionData,
-} from '../lib/auth';
+import { db, usersTable } from '@workspace/db';
+import { eq } from 'drizzle-orm';
+import { getTokenFromRequest, verifyToken } from '../lib/auth';
 
 declare global {
   namespace Express {
-    interface User extends AuthUser {}
+    interface User extends AuthUser {
+      displayName: string | null;
+      avatarEmoji: string | null;
+    }
 
     interface Request {
       isAuthenticated(): this is AuthedRequest;
@@ -26,30 +22,6 @@ declare global {
   }
 }
 
-async function refreshIfExpired(
-  sid: string,
-  session: SessionData,
-): Promise<SessionData | null> {
-  const now = Math.floor(Date.now() / 1000);
-  if (!session.expires_at || now <= session.expires_at) return session;
-
-  if (!session.refresh_token) return null;
-
-  try {
-    const config = await getOidcConfig();
-    const tokens = await oidc.refreshTokenGrant(config, session.refresh_token);
-    session.access_token = tokens.access_token;
-    session.refresh_token = tokens.refresh_token ?? session.refresh_token;
-    session.expires_at = tokens.expiresIn()
-      ? now + tokens.expiresIn()!
-      : session.expires_at;
-    await updateSession(sid, session);
-    return session;
-  } catch {
-    return null;
-  }
-}
-
 export async function authMiddleware(
   req: Request,
   res: Response,
@@ -59,26 +31,36 @@ export async function authMiddleware(
     return this.user != null;
   } as Request['isAuthenticated'];
 
-  const sid = getSessionId(req);
-  if (!sid) {
+  const token = getTokenFromRequest(req);
+  if (!token) {
     next();
     return;
   }
 
-  const session = await getSession(sid);
-  if (!session?.user?.id) {
-    await clearSession(res, sid);
+  const payload = verifyToken(token);
+  if (!payload?.userId) {
     next();
     return;
   }
 
-  const refreshed = await refreshIfExpired(sid, session);
-  if (!refreshed) {
-    await clearSession(res, sid);
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, payload.userId));
+
+  if (!user) {
     next();
     return;
   }
 
-  req.user = refreshed.user;
+  req.user = {
+    id: user.id,
+    email: user.email ?? null,
+    firstName: user.displayName ?? user.firstName ?? null,
+    lastName: user.lastName ?? null,
+    profileImageUrl: user.profileImageUrl ?? null,
+    displayName: user.displayName ?? null,
+    avatarEmoji: user.avatarEmoji ?? '🐝',
+  };
   next();
 }

@@ -21,6 +21,8 @@ SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
 
+const AUTH_SCREENS = ['login', 'signin', 'signup'];
+
 function AuthGate() {
   const { isAuthenticated, isLoading } = useAuth();
   const segments = useSegments();
@@ -28,10 +30,10 @@ function AuthGate() {
 
   useEffect(() => {
     if (isLoading) return;
-    const inLoginScreen = segments[0] === 'login';
-    if (!isAuthenticated && !inLoginScreen) {
+    const inAuthScreen = AUTH_SCREENS.includes(segments[0] as string);
+    if (!isAuthenticated && !inAuthScreen) {
       router.replace('/login');
-    } else if (isAuthenticated && inLoginScreen) {
+    } else if (isAuthenticated && inAuthScreen) {
       router.replace('/(tabs)');
     }
   }, [isAuthenticated, isLoading, segments]);
@@ -55,15 +57,11 @@ function RootLayoutNav() {
       <AuthGate />
       <Stack screenOptions={{ headerBackTitle: 'Back' }}>
         <Stack.Screen name="login" options={{ headerShown: false }} />
+        <Stack.Screen name="signin" options={{ headerShown: false }} />
+        <Stack.Screen name="signup" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen
-          name="lesson/[id]"
-          options={{ title: 'Lesson', headerBackTitle: 'Back' }}
-        />
-        <Stack.Screen
-          name="exercise/[lessonId]"
-          options={{ headerShown: false, presentation: 'fullScreenModal' }}
-        />
+        <Stack.Screen name="lesson/[id]" options={{ title: 'Lesson', headerBackTitle: 'Back' }} />
+        <Stack.Screen name="exercise/[lessonId]" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
       </Stack>
     </>
   );
