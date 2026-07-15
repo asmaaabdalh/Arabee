@@ -2,6 +2,7 @@ import React from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { useLearning } from '@/context/LearningContext';
+import { useAuth } from '@/lib/auth';
 import { StreakBanner } from '@/components/StreakBanner';
 import { UNITS, LESSONS } from '@/data/lessons';
 import { Feather } from '@expo/vector-icons';
@@ -13,6 +14,7 @@ export default function HomeScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { streak, xp, dailyProgress, dailyGoal, dailyXP, completedLessons, totalLettersLearned } = useLearning();
+  const { user } = useAuth();
 
   // Find next lesson to do
   const nextLesson = LESSONS.find((l) => !completedLessons.includes(l.id));
@@ -35,6 +37,7 @@ export default function HomeScreen() {
         dailyProgress={dailyProgress}
         dailyGoal={dailyGoal}
         dailyXP={dailyXP}
+        userName={user?.firstName}
       />
 
       <ScrollView
@@ -65,14 +68,14 @@ export default function HomeScreen() {
                 </View>
               </View>
               <View style={styles.continueRight}>
-                <Text style={styles.continueArrow}>←</Text>
+                <Text style={styles.beeStart}>🐝</Text>
                 <Text style={styles.startText}>ابدأ</Text>
                 <Text style={styles.startSubText}>Start</Text>
               </View>
             </Pressable>
           </View>
         ) : (
-          <View style={[styles.completedCard, { backgroundColor: colors.success, borderRadius: 16 }]}>
+          <View style={[styles.completedCard, { backgroundColor: colors.primary, borderRadius: 16 }]}>
             <Text style={styles.completedText}>🎉 Amazing! You've completed all lessons!</Text>
             <Text style={styles.completedSub}>Review lessons in the Learn tab to keep your streak alive.</Text>
           </View>
@@ -138,7 +141,7 @@ function StatCard({ icon, label, value, color, bg }: { icon: string; label: stri
 const statStyles = StyleSheet.create({
   card: { flex: 1, minWidth: '45%', borderRadius: 14, padding: 14, gap: 4, alignItems: 'flex-start' },
   value: { fontSize: 20, fontWeight: '700' },
-  label: { fontSize: 11, color: '#8E8E93', fontWeight: '500' },
+  label: { fontSize: 11, color: '#8B6914', fontWeight: '500' },
 });
 
 const styles = StyleSheet.create({
@@ -154,9 +157,9 @@ const styles = StyleSheet.create({
   continueSub: { color: 'rgba(255,255,255,0.8)', fontSize: 13 },
   xpPill: { marginTop: 6, backgroundColor: 'rgba(255,255,255,0.25)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, alignSelf: 'flex-start' },
   xpPillText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
-  continueRight: { alignItems: 'center', gap: 2 },
-  continueArrow: { fontSize: 28, color: 'rgba(255,255,255,0.6)' },
-  startText: { fontSize: 20, fontWeight: '700', color: '#FFFFFF' },
+  continueRight: { alignItems: 'center', gap: 4 },
+  beeStart: { fontSize: 32 },
+  startText: { fontSize: 18, fontWeight: '700', color: '#FFFFFF' },
   startSubText: { color: 'rgba(255,255,255,0.75)', fontSize: 11 },
   completedCard: { padding: 20, gap: 6, marginBottom: 20 },
   completedText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },

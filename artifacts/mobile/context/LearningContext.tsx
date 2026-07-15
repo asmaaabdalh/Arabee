@@ -1,7 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 
 const STORAGE_KEY = '@arabee:progress_v2';
+
+const API_BASE = process.env.EXPO_PUBLIC_DOMAIN
+  ? `https://${process.env.EXPO_PUBLIC_DOMAIN}`
+  : '';
 
 interface LearningProgress {
   completedLessons: string[];
@@ -44,12 +49,79 @@ const LearningContext = createContext<LearningContextValue>({
   dailyProgress: 0,
 });
 
+async function getAuthToken(): Promise<string | null> {
+  try {
+    return await SecureStore.getItemAsync('auth_session_token');
+  } catch {
+    return null;
+  }
+}
+
+async function fetchProgressFromServer(token: string): Promise<LearningProgress | null> {
+  try {
+    const res = await fetch(`${API_BASE}/api/progress`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data.progress) return null;
+    const p = data.progress;
+    return {
+      completedLessons: p.completedLessons ?? [],
+      xp: p.xp ?? 0,
+      streak: p.streak ?? 0,
+      lastStudiedDate: p.lastStudiedDate ?? null,
+      dailyXP: p.dailyXp ?? 0,
+      dailyXPDate: p.dailyXpDate ?? null,
+      weakLetters: [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function saveProgressToServer(progress: LearningProgress, token: string): Promise<void> {
+  try {
+    await fetch(`${API_BASE}/api/progress`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        completedLessons: progress.completedLessons,
+        xp: progress.xp,
+        streak: progress.streak,
+        lastStudiedDate: progress.lastStudiedDate,
+        dailyXp: progress.dailyXP,
+        dailyXpDate: progress.dailyXPDate,
+      }),
+    });
+  } catch {
+    // Local AsyncStorage is the fallback source of truth
+  }
+}
+
 export function LearningProvider({ children }: { children: React.ReactNode }) {
   const [progress, setProgress] = useState<LearningProgress>(defaultProgress);
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY).then((raw) => {
+    (async () => {
+      // Try server first if token exists
+      const token = await getAuthToken();
+      if (token && API_BASE) {
+        const serverProgress = await fetchProgressFromServer(token);
+        if (serverProgress) {
+          setProgress(serverProgress);
+          // Sync server data to local cache
+          await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(serverProgress));
+          setIsLoaded(true);
+          return;
+        }
+      }
+      // Fall back to local AsyncStorage
+      const raw = await AsyncStorage.getItem(STORAGE_KEY);
       if (raw) {
         try {
           setProgress(JSON.parse(raw));
@@ -58,12 +130,17 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         }
       }
       setIsLoaded(true);
-    });
+    })();
   }, []);
 
   const save = useCallback(async (next: LearningProgress) => {
     setProgress(next);
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    // Sync to server in background
+    const token = await getAuthToken();
+    if (token && API_BASE) {
+      saveProgressToServer(next, token);
+    }
   }, []);
 
   const today = new Date().toISOString().slice(0, 10);
@@ -71,9 +148,9 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
 
   const computeStreak = (current: LearningProgress, todayDate: string) => {
     const { lastStudiedDate, streak } = current;
-    if (lastStudiedDate === todayDate) return streak; // already studied today
-    if (lastStudiedDate === yesterday) return streak + 1; // continued streak
-    return 1; // new streak
+    if (lastStudiedDate === todayDate) return streak;
+    if (lastStudiedDate === yesterday) return streak + 1;
+    return 1;
   };
 
   const completeLesson = useCallback(
@@ -95,7 +172,11 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           dailyXP,
           dailyXPDate: today,
         };
+        // Save async without blocking the state update
         AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        getAuthToken().then((token) => {
+          if (token && API_BASE) saveProgressToServer(next, token);
+        });
         return next;
       });
     },

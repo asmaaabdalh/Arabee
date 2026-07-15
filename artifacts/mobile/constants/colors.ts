@@ -1,34 +1,34 @@
 const colors = {
   light: {
     // Legacy aliases
-    text: '#1A1A2E',
-    tint: '#1B4F72',
+    text: '#1A0A00',
+    tint: '#C47B0B',
 
     // Core surfaces
-    background: '#F8F4EE',
-    foreground: '#1A1A2E',
+    background: '#FFFCF0',   // warm honeycomb cream
+    foreground: '#1A0A00',   // dark brown
 
     // Cards / elevated surfaces
     card: '#FFFFFF',
-    cardForeground: '#1A1A2E',
+    cardForeground: '#1A0A00',
 
-    // Primary action (deep navy blue)
-    primary: '#1B4F72',
+    // Primary action (rich amber honey)
+    primary: '#C47B0B',
     primaryForeground: '#FFFFFF',
-    primaryLight: '#2E86C1',
+    primaryLight: '#E8A020',
 
-    // Gold accent (Arabic calligraphy gold)
-    accent: '#C9A84C',
+    // Bright honey gold accent
+    accent: '#F5A623',
     accentForeground: '#FFFFFF',
-    accentLight: '#F5E6C0',
+    accentLight: '#FFF0C0',
 
     // Secondary
-    secondary: '#EAF2FF',
-    secondaryForeground: '#1B4F72',
+    secondary: '#FFF5D6',
+    secondaryForeground: '#7B4800',
 
     // Muted
-    muted: '#F0EBE3',
-    mutedForeground: '#8E8E93',
+    muted: '#FAF0D0',
+    mutedForeground: '#8B6914',
 
     // Semantic
     success: '#27AE60',
@@ -43,18 +43,18 @@ const colors = {
     destructiveForeground: '#FFFFFF',
 
     // Borders
-    border: '#E8DDD0',
-    input: '#E8DDD0',
+    border: '#EDD89A',
+    input: '#EDD89A',
 
-    // Unit colors
-    unit1: '#1B4F72',  // Navy
-    unit2: '#7D3C98',  // Purple
-    unit3: '#1A8A6F',  // Teal
+    // Unit colors — warm bee-inspired palette
+    unit1: '#C47B0B',  // Amber (primary)
+    unit2: '#7D3C98',  // Violet (honeycomb)
+    unit3: '#1A8A6F',  // Teal (natural)
     unit4: '#C0392B',  // Red
-    unit5: '#D35400',  // Orange
+    unit5: '#E67E22',  // Orange (honey)
     unit6: '#1F618D',  // Steel blue
-    unit7: '#117A65',  // Green
-    unit8: '#6C3483',  // Deep purple
+    unit7: '#27AE60',  // Green (nature)
+    unit8: '#8E44AD',  // Deep purple
   },
   radius: 12,
 };

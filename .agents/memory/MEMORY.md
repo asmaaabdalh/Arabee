@@ -1,0 +1,2 @@
+- [Arabee auth architecture](arabee-auth.md) — Replit Auth mobile OIDC + PostgreSQL per-user progress; sessions table uses sid/sess(jsonb)/expire schema (Drizzle template).
+- [Arabee bee theme](arabee-theme.md) — Honey amber primary #C47B0B, warm cream background #FFFCF0, gold accent #F5A623; name shown in English with 🐝 emoji.

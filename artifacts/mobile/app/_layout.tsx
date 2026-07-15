@@ -1,10 +1,12 @@
 import React, { useEffect } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { LearningProvider } from '@/context/LearningContext';
+import { AuthProvider, useAuth } from '@/lib/auth';
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -12,26 +14,58 @@ import {
   Inter_700Bold,
   useFonts,
 } from '@expo-google-fonts/inter';
-import { Stack } from 'expo-router';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 
 SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
 
+function AuthGate() {
+  const { isAuthenticated, isLoading } = useAuth();
+  const segments = useSegments();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (isLoading) return;
+    const inLoginScreen = segments[0] === 'login';
+    if (!isAuthenticated && !inLoginScreen) {
+      router.replace('/login');
+    } else if (isAuthenticated && inLoginScreen) {
+      router.replace('/(tabs)');
+    }
+  }, [isAuthenticated, isLoading, segments]);
+
+  return null;
+}
+
 function RootLayoutNav() {
+  const { isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFCF0' }}>
+        <ActivityIndicator size="large" color="#C47B0B" />
+      </View>
+    );
+  }
+
   return (
-    <Stack screenOptions={{ headerBackTitle: 'Back' }}>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen
-        name="lesson/[id]"
-        options={{ title: 'Lesson', headerBackTitle: 'Back' }}
-      />
-      <Stack.Screen
-        name="exercise/[lessonId]"
-        options={{ headerShown: false, presentation: 'fullScreenModal' }}
-      />
-    </Stack>
+    <>
+      <AuthGate />
+      <Stack screenOptions={{ headerBackTitle: 'Back' }}>
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="lesson/[id]"
+          options={{ title: 'Lesson', headerBackTitle: 'Back' }}
+        />
+        <Stack.Screen
+          name="exercise/[lessonId]"
+          options={{ headerShown: false, presentation: 'fullScreenModal' }}
+        />
+      </Stack>
+    </>
   );
 }
 
@@ -55,13 +89,15 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>
-          <LearningProvider>
-            <GestureHandlerRootView>
-              <KeyboardProvider>
-                <RootLayoutNav />
-              </KeyboardProvider>
-            </GestureHandlerRootView>
-          </LearningProvider>
+          <AuthProvider>
+            <LearningProvider>
+              <GestureHandlerRootView>
+                <KeyboardProvider>
+                  <RootLayoutNav />
+                </KeyboardProvider>
+              </GestureHandlerRootView>
+            </LearningProvider>
+          </AuthProvider>
         </QueryClientProvider>
       </ErrorBoundary>
     </SafeAreaProvider>

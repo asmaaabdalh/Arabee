@@ -61,7 +61,7 @@ export default function ProgressScreen() {
     >
       {/* Big stats */}
       <View style={[styles.heroCard, { backgroundColor: colors.primary }]}>
-        <Text style={styles.heroTitle}>أَرابي</Text>
+        <Text style={styles.heroTitle}>🐝 Arabee</Text>
         <Text style={styles.heroSub}>Your Learning Stats</Text>
         <View style={styles.heroStats}>
           <View style={styles.heroStat}>
